@@ -1,0 +1,59 @@
+import streamlit as st
+import pandas as pd
+import plotly.express as px
+from datetime import datetime
+
+# Konfigurasi agar tampilan pas di layar HP
+st.set_page_config(page_title="MyFinance Mobile", layout="centered")
+
+st.title("📱 MyFinance Tracker")
+
+# Database sederhana menggunakan Session State
+if 'data' not in st.session_state:
+    st.session_state.data = pd.DataFrame(columns=['Tanggal', 'Kategori', 'Bank', 'Jumlah', 'Tipe'])
+
+# --- BAGIAN INPUT (Expander agar hemat ruang) ---
+with st.expander("➕ Tambah Transaksi"):
+    tipe = st.radio("Jenis", ["Pemasukan (Gaji)", "Pengeluaran"])
+    tgl = st.date_input("Tanggal", datetime.now())
+    bank = st.selectbox("Pilih Bank", ["BCA", "Mandiri", "Jago", "Cash"])
+    kat = st.selectbox("Kategori", ["Gaji", "Makanan", "Transportasi", "Belanja", "Tagihan"])
+    nom = st.number_input("Nominal (Rp)", min_value=0, step=10000)
+    
+    if st.button("Simpan Transaksi"):
+        # Jika pengeluaran, simpan sebagai angka negatif
+        jumlah_final = nom if tipe == "Pemasukan (Gaji)" else -nom
+        new_row = pd.DataFrame([[tgl, kat, bank, jumlah_final, tipe]], columns=st.session_state.data.columns)
+        st.session_state.data = pd.concat([st.session_state.data, new_row], ignore_index=True)
+        st.success("Data Tersimpan!")
+
+---
+
+# --- TAMPILAN REAL-TIME ---
+st.subheader("📊 Ringkasan Hari Ini")
+hari_ini = datetime.now().date()
+df_hari_ini = st.session_state.data[st.session_state.data['Tanggal'] == hari_ini]
+
+col1, col2 = st.columns(2)
+total_out = abs(df_hari_ini[df_hari_ini['Jumlah'] < 0]['Jumlah'].sum())
+total_in = df_hari_ini[df_hari_ini['Jumlah'] > 0]['Jumlah'].sum()
+
+col1.metric("Pemasukan", f"Rp {total_in:,.0f}")
+col2.metric("Pengeluaran", f"Rp {total_out:,.0f}", delta_color="inverse")
+
+# Grafik Pengeluaran (Plotly)
+if not st.session_state.data.empty:
+    df_out = st.session_state.data[st.session_state.data['Jumlah'] < 0].copy()
+    df_out['Jumlah'] = df_out['Jumlah'].abs()
+    fig = px.pie(df_out, values='Jumlah', names='Kategori', hole=0.4, title="Proporsi Pengeluaran")
+    fig.update_layout(margin=dict(l=20, r=20, t=40, b=20))
+    st.plotly_chart(fig, use_container_width=True)
+
+# --- EDIT DATA ---
+st.subheader("📝 Riwayat & Edit")
+# Data editor memungkinkan edit langsung di tabel (geser ke kanan di HP)
+edited_df = st.data_editor(st.session_state.data, num_rows="dynamic", use_container_width=True)
+
+if st.button("Update Perubahan"):
+    st.session_state.data = edited_df
+    st.rerun()
